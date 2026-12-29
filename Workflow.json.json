@@ -1,0 +1,465 @@
+{
+  "name": "Workflow.json",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Enquiry form responses"
+        },
+        "sheetName": "={{ \"Form Responses 1\" }}",
+        "event": "rowAdded",
+        "options": {
+          "valueRender": "={{ \"FORMATTED_STRING\" }}",
+          "dateTimeRenderOption": "={{ \"FORMATTED_STRING\" }}"
+        }
+      },
+      "id": "8380f8a8-468b-462f-b610-8642a523da35",
+      "name": "New Form Response",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.Consent }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a2886f27-d21b-44f7-b14e-ebc98d4a8a10",
+      "name": "Consent given and not yet handled",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        272,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "formattedPhone",
+              "type": "string",
+              "value": "={{ (() => { const d = String($json['Phone Number'] ?? '').replace(/\\D/g, ''); if (d.length === 10) return '+91' + d; if (d.length === 12 && d.startsWith('91')) return '+' + d; if (d.length === 11 && d.startsWith('0')) return '+91' + d.slice(1); return ''; })() }}"
+            },
+            {
+              "id": "a2",
+              "name": "assistantId",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Vapi assistant ID__>"
+            },
+            {
+              "id": "a3",
+              "name": "phoneNumberId",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Vapi phone number ID (imported Twilio number)__>"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "72178403-83bc-43f8-aafc-bc6ce991b367",
+      "name": "Format Phone Number",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        496,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.formattedPhone }}",
+              "rightValue": "^\\+91[6-9][0-9]{9}$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ca5b8ccd-861f-45ed-b09b-449c8fa62119",
+      "name": "Phone number valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        720,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.vapi.ai/call",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ assistantId: $json.assistantId, phoneNumberId: $json.phoneNumberId, customer: { number: $json.formattedPhone }, assistantOverrides: { variableValues: { name: $json.Name, requirement: $json.Requirement } } }) }}",
+        "options": {}
+      },
+      "id": "83a23219-7a22-40ae-aeb9-6af050bc37fb",
+      "name": "Request Vapi Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        752,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Enquiry form responses"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Form Responses 1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Timestamp"
+          ],
+          "value": {
+            "Timestamp": "={{ $('Format Phone Number').item.json.Timestamp }}",
+            "Status": "Call requested",
+            "CallTimestamp": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "CallTimestamp",
+              "displayName": "CallTimestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "972fed65-4552-4539-88a1-262fef31fb9c",
+      "name": "Mark Call requested",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        976,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Enquiry form responses"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Form Responses 1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Timestamp"
+          ],
+          "value": {
+            "Timestamp": "={{ $('Format Phone Number').item.json.Timestamp }}",
+            "Status": "Call failed"
+          },
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "CallTimestamp",
+              "displayName": "CallTimestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "608b946c-5e84-4642-bcad-732c8ac4298d",
+      "name": "Mark Call failed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Enquiry form responses"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Form Responses 1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Timestamp"
+          ],
+          "value": {
+            "Timestamp": "={{ $json.Timestamp }}",
+            "Status": "Invalid number"
+          },
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "CallTimestamp",
+              "displayName": "CallTimestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "6dbf15fb-a943-4a0d-bc2f-697c13aaa1b6",
+      "name": "Mark Invalid number",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        752,
+        192
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Form Response": {
+      "main": [
+        [
+          {
+            "node": "Consent given and not yet handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consent given and not yet handled": {
+      "main": [
+        [
+          {
+            "node": "Format Phone Number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Phone Number": {
+      "main": [
+        [
+          {
+            "node": "Phone number valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phone number valid?": {
+      "main": [
+        [
+          {
+            "node": "Request Vapi Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Invalid number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Vapi Call": {
+      "main": [
+        [
+          {
+            "node": "Mark Call requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Call requested": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Mark Call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e842cc2d-3b4a-4be2-9e92-a36b852d715b",
+  "meta": {
+    "instanceId": "e69218462835886571e052a777e79ffa43eb733d7a3a471a164184f082ccd9d1"
+  },
+  "nodeGroups": [
+    {
+      "id": "07fcc755-7162-490d-8f8a-564752612e52",
+      "name": "Check and prepare lead",
+      "nodeIds": [
+        "a2886f27-d21b-44f7-b14e-ebc98d4a8a10",
+        "72178403-83bc-43f8-aafc-bc6ce991b367",
+        "ca5b8ccd-861f-45ed-b09b-449c8fa62119"
+      ],
+      "description": "Takes each new form row, keeps only consented, untouched ones, and cleans the phone number to +91 format"
+    }
+  ],
+  "id": "t65evFRo8NEdQDfc",
+  "tags": []
+}
